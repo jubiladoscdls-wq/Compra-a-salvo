@@ -1,0 +1,136 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#102b46">
+<title>Compra a Salvo</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial;background:#f1f5f9;color:#172b40}
+header{background:#102b46;color:white;text-align:center;padding:25px}
+main{max-width:700px;margin:auto;padding:16px}
+.card{background:white;padding:20px;border-radius:14px;margin-bottom:18px}
+input,textarea,button{width:100%;padding:13px;margin:7px 0;border:1px solid #ccd5df;border-radius:8px;font-size:16px}
+button{background:#087c72;color:white;font-weight:bold;border:0}
+.purchase{border:1px solid #ddd;padding:14px;margin:12px 0;border-radius:9px}
+.delete{background:#b42318}
+</style>
+</head>
+<body>
+<header>
+<h1>COMPRA A SALVO</h1>
+<p>Tus compras siempre bajo control</p>
+</header>
+<main>
+<div class="card">
+<h2>Registrar compra</h2>
+<form id="form">
+<input id="store" placeholder="Tienda" required>
+<input id="product" placeholder="Producto" required>
+<input id="price" type="number" step="0.01" placeholder="Precio en euros" required>
+<label>Fecha de compra</label>
+<input id="date" type="date" required>
+<label>Fin de garantía</label>
+<input id="warranty" type="date">
+<label>Fecha límite de devolución</label>
+<input id="returnDate" type="date">
+<label>Fotografía del ticket</label>
+<input id="photo" type="file" accept="image/*">
+<label>Factura PDF</label>
+<input id="pdf" type="file" accept="application/pdf">
+<textarea id="notes" placeholder="Observaciones"></textarea>
+<button type="submit">GUARDAR COMPRA</button>
+</form>
+</div>
+<div class="card">
+<h2>Buscar compras</h2>
+<input id="search" placeholder="Buscar producto o tienda">
+<div id="alerts"></div>
+<div id="list"></div>
+<h3 id="total"></h3>
+</div>
+</main>
+<script>
+const KEY="compra_a_salvo";
+let data=JSON.parse(localStorage.getItem(KEY)||"[]");
+const $=id=>document.getElementById(id);
+function fileRead(f){
+return new Promise(resolve=>{
+if(!f)return resolve(null);
+const r=new FileReader();
+r.onload=()=>resolve(r.result);
+r.onerror=()=>resolve(null);
+r.readAsDataURL(f);
+});
+}
+function safe(s){
+return String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+$("form").onsubmit=async e=>{
+e.preventDefault();
+const photo=await fileRead($("photo").files[0]);
+const pdf=await fileRead($("pdf").files[0]);
+data.unshift({
+id:Date.now(),store:$("store").value,
+product:$("product").value,
+price:Number($("price").value),
+date:$("date").value,
+warranty:$("warranty").value,
+returnDate:$("returnDate").value,
+notes:$("notes").value,photo,pdf,
+photoName:$("photo").files[0]?.name||"",
+pdfName:$("pdf").files[0]?.name||""
+});
+try{
+localStorage.setItem(KEY,JSON.stringify(data));
+$("form").reset();
+render();
+alert("Compra guardada");
+}catch(err){
+data.shift();
+alert("No hay espacio suficiente para guardar los archivos.");
+}
+};
+function render(){
+const q=$("search").value.toLowerCase();
+$("list").innerHTML="";
+let total=0;
+data.filter(p=>(p.store+" "+p.product).toLowerCase().includes(q)).forEach(p=>{
+total+=p.price;
+const div=document.createElement("div");
+div.className="purchase";
+div.innerHTML=`<b>${safe(p.product)}</b>
+<p>${safe(p.store)} · ${p.price.toFixed(2)} €</p>
+<p>Compra: ${safe(p.date)}</p>
+<p>Garantía: ${safe(p.warranty||"No indicada")}</p>
+<p>Devolución: ${safe(p.returnDate||"No indicada")}</p>
+<p>${safe(p.notes)}</p>
+${p.photo?`<a href="${p.photo}" target="_blank">Ver ticket</a>`:""}
+${p.pdf?`<p><a href="${p.pdf}" download="${safe(p.pdfName)}">Ver factura PDF</a></p>`:""}
+<button class="delete">Eliminar compra</button>`;
+div.querySelector("button").onclick=()=>{
+if(confirm("¿Eliminar esta compra?")){
+data=data.filter(x=>x.id!==p.id);
+localStorage.setItem(KEY,JSON.stringify(data));
+render();
+}};
+$("list").appendChild(div);
+});
+$("total").textContent="Total de compras: "+data.length+" · "+total.toFixed(2)+" €";
+$("alerts").innerHTML="";
+data.forEach(p=>{
+if(!p.returnDate)return;
+const days=Math.ceil((new Date(p.returnDate+"T12:00:00")-new Date())/86400000);
+if(days>=0&&days<=7){
+const a=document.createElement("p");
+a.textContent=days===0?"Último día de devolución: "+p.product:"Quedan "+days+" días para devolver "+p.product;
+$("alerts").appendChild(a);
+}});
+}
+$("search").oninput=render;
+render();
+</script>
+</body>
+</html>
